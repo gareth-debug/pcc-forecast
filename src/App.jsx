@@ -82,8 +82,8 @@ function repTotals(rep, q) {
   const loansCompleted = (rep.loans || []).filter((l) => l.completed).reduce((s, l) => s + loanRev(l), 0);
   const loansAll = loansPending + loansCompleted;
   const quota = num(rep.quota);
-  const banked = carried + loansCompleted;                 // secured: closed-accounts + completed loans
-  const pipeline = dealPipeline + loansPending + overdue;  // expected + at-risk (for total/gap)
+  const banked = carried;                                  // closed-accounts (already includes any completed loans)
+  const pipeline = dealPipeline + loansPending + overdue;  // expected + at-risk; only PENDING loans add here
   const total = banked + pipeline;
   return { carried, loansPending, loansCompleted, loans: loansPending, loansAll, loanGoal: quota * 0.1,
     dealPipeline, live: 0, pipeline, overdue, banked, total, quota,
@@ -565,21 +565,19 @@ function MonthCell({ label, prospect, signed, live, target, overdue = 0, onClick
 }
 
 /* ---------- bar ---------- */
-function Bar({ carried = 0, dealPipeline = 0, loansPending = 0, loansCompleted = 0, overdue = 0, scenario = 0, quota, slim }) {
+function Bar({ carried = 0, dealPipeline = 0, loansPending = 0, overdue = 0, scenario = 0, quota, slim }) {
   const q = quota || 1;
   let used = 0;
   const seg = (v) => { const w = Math.min((v / q) * 100, Math.max(0, 100 - used)); const left = used; used += w; return { left, w }; };
-  const C = seg(carried);        // green  — closed accounts
-  const LC = seg(loansCompleted); // solid purple — loans banked
+  const C = seg(carried);        // green  — closed accounts (incl. completed loans)
   const DP = seg(dealPipeline);  // amber  — signed deals
-  const LP = seg(loansPending);  // hatched purple — loans pending
+  const LP = seg(loansPending);  // hatched purple — pending loans
   const O = seg(overdue);        // red    — at risk
   const S = seg(scenario);       // blue   — scenario (transient)
   return (
     <div className={`bar ${slim ? "slim" : ""}`}>
       <div className="bar-track">
         <div className="seg banked" style={{ left: `${C.left}%`, width: `${C.w}%` }} />
-        {loansCompleted > 0 && <div className="seg loancomplete" style={{ left: `${LC.left}%`, width: `${LC.w}%` }} />}
         <div className="seg pipeline" style={{ left: `${DP.left}%`, width: `${DP.w}%` }} />
         {loansPending > 0 && <div className="seg loanpending" style={{ left: `${LP.left}%`, width: `${LP.w}%` }} />}
         {overdue > 0 && <div className="seg overdue" style={{ left: `${O.left}%`, width: `${O.w}%` }} />}
@@ -721,7 +719,7 @@ function TeamView({ team, onPick, onOpenDeal, onReset, readOnly, onCloseQuarter 
             <div className="c-num mono warn">{money(t.pipeline)}<span className="cell-sub">({t.quota ? pct(t.pipeline / t.quota, 0) : "0%"})</span></div><div className="c-num mono strong">{money(t.total)}</div>
             <div className="c-num mono">{money(t.loansAll)}<span className={`cell-sub ${t.loanGoal && t.loansAll >= t.loanGoal ? "good" : ""}`}>({t.loanGoal ? pct(t.loansAll / t.loanGoal, 0) : "0%"} of target)</span><span className="cell-sub"><span className="loan-active">{money(t.loansCompleted)} active</span> · {money(t.loansPending)} pending</span>{t.gap > 0 && <span className="cell-sub">sell {money(t.gap / 0.10125)} for goal</span>}</div>
             <div className={`c-num mono ${t.attainment >= 1 ? "good" : ""}`}>{pct(t.attainment, 0)}</div>
-            <div className="c-bar"><Bar carried={t.carried} dealPipeline={t.dealPipeline} loansPending={t.loansPending} loansCompleted={t.loansCompleted} overdue={t.overdue} quota={t.quota} /></div>
+            <div className="c-bar"><Bar carried={t.carried} dealPipeline={t.dealPipeline} loansPending={t.loansPending} overdue={t.overdue} quota={t.quota} /></div>
           </div>
         ))}
         <div className="row total">
@@ -1021,11 +1019,11 @@ function RepView({ rep, q, up, onDelRep, readOnly, focus }) {
       </div>
 
       <div className="herobar">
-        <Bar carried={t.carried} dealPipeline={t.dealPipeline} loansPending={t.loansPending} loansCompleted={t.loansCompleted} overdue={t.overdue} scenario={scnContribution} quota={t.quota} />
+        <Bar carried={t.carried} dealPipeline={t.dealPipeline} loansPending={t.loansPending} overdue={t.overdue} scenario={scnContribution} quota={t.quota} />
         <div className="hero-legend">
-          <span><i className="sw good" /> Closed accts {money(t.carried)} <span className="pct-note">({t.quota ? pct(t.carried / t.quota, 0) : "0%"} of goal)</span></span>
+          <span><i className="sw good" /> Closed accts {money(t.carried)} <span className="pct-note">({t.quota ? pct(t.carried / t.quota, 0) : "0%"} of goal · incl. completed loans)</span></span>
           <span><i className="sw warn" /> Signed deals {money(t.dealPipeline)} <span className="pct-note">({t.quota ? pct(t.dealPipeline / t.quota, 0) : "0%"} of goal)</span></span>
-          {t.loansAll > 0 && <span><i className="sw loan" /> Loans {money(t.loansAll)} <span className="pct-note">({t.quota ? pct(t.loansAll / t.quota, 0) : "0%"} of goal{t.loansCompleted > 0 || t.loansPending > 0 ? ` · ${money(t.loansCompleted)} done, ${money(t.loansPending)} pending` : ""})</span></span>}
+          {t.loansPending > 0 && <span><i className="sw loan" /> Loans pending {money(t.loansPending)} <span className="pct-note">({t.quota ? pct(t.loansPending / t.quota, 0) : "0%"} of goal · completed loans sit in closed accts)</span></span>}
           {t.overdue > 0 && <span><i className="sw atrisk" /> At risk {money(t.overdue)} <span className="pct-note">({t.quota ? pct(t.overdue / t.quota, 0) : "0%"} of goal)</span></span>}
           {scenario && <span><i className="sw scn" /> If signed {money(scnContribution)}</span>}
           <span className="goal-lbl">Goal {money(t.quota)}</span>
