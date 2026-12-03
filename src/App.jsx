@@ -924,6 +924,7 @@ function NextQuarter({ rep, q, up }) {
                     <label className="inline-field">Avg txn size<span className="dollar"><i>$</i><input inputMode="decimal" value={d.avgTxn || ""} placeholder="needed for cents" onChange={(e) => patchND(d.id, { avgTxn: e.target.value })} /></span></label>
                     <span className="cents-note">{num(d.avgTxn) > 0 ? <>GPV \u00f7 avg = <b>{Math.round(num(d.gpv) / num(d.avgTxn)).toLocaleString()}</b> txns · blended rate <b>{pct(effRateND(d), 3)}</b></> : <>Blended rate <b>{pct(effRateND(d), 3)}</b>{num(d.fixedFee) > 0 ? <span style={{ color: "var(--warn)" }}> — add avg txn to count the cents</span> : ""}</>}</span>
                   </div>
+                  <label className="nd-nextstep"><span className="note-label">Next step</span><input value={d.nextStep || ""} placeholder="what's the next step to progress this?" onChange={(e) => patchND(d.id, { nextStep: e.target.value })} /></label>
                 </div>
               ))}
             </div>
@@ -2049,5 +2050,8 @@ function Style() {
   .nextq-cents-row{display:flex;flex-wrap:wrap;gap:14px;align-items:end;padding:0 0 10px 2px}
   .cents-note{font-size:12px;color:var(--muted);align-self:center}
   .nextq-addcents{margin:0 0 8px 2px}
+
+  .nd-nextstep{display:flex;flex-direction:column;gap:4px;padding:0 0 10px 2px}
+  .nd-nextstep input{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;font-family:'Inter';background:#fff;color:var(--ink)}
   `}</style>);
 }
