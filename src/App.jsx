@@ -859,7 +859,20 @@ function NextQuarter({ rep, q, up }) {
   const [showDeals, setShowDeals] = useState(false);
   const { nq, signed, breakdown } = nextQuarterRollin(rep, q);
   const liveManual = num(rep.nextLiveManual);
-  const total = signed + liveManual;
+  const plannedList = rep.nextDeals || [];
+  const inNextQ = (gl) => gl && gl >= nq.start && gl <= nq.end;
+  const plannedRev = (d) => inNextQ(d.goLive) ? num(d.gpv) * (num(d.rate) / 100) / 12 * monthsRemaining(d.goLive, nq.start, nq.end) : 0;
+  const plannedTotal = plannedList.reduce((s, d) => s + plannedRev(d), 0);
+  const addND = () => up((r) => { r.nextDeals = r.nextDeals || []; r.nextDeals.push({ id: uid(), name: "", gpv: "", rate: "2.2", goLive: nq.start }); });
+  const patchND = (id, p) => up((r) => Object.assign((r.nextDeals || []).find((x) => x.id === id), p));
+  const delND = (id) => up((r) => { r.nextDeals = (r.nextDeals || []).filter((x) => x.id !== id); });
+  const plannedLoanList = rep.nextLoans || [];
+  const plannedLoanRev = (l) => num(l.loanSize) * LOAN_REV_RATE;
+  const plannedLoanTotal = plannedLoanList.reduce((s, l) => s + plannedLoanRev(l), 0);
+  const addNL = () => up((r) => { r.nextLoans = r.nextLoans || []; r.nextLoans.push({ id: uid(), name: "", loanSize: "" }); });
+  const patchNL = (id, p) => up((r) => Object.assign((r.nextLoans || []).find((x) => x.id === id), p));
+  const delNL = (id) => up((r) => { r.nextLoans = (r.nextLoans || []).filter((x) => x.id !== id); });
+  const total = signed + liveManual + plannedTotal + plannedLoanTotal;
   const quota = num(rep.nextQuota);
   const att = quota ? total / quota : 0;
   const gap = Math.max(0, quota - total);
@@ -869,7 +882,7 @@ function NextQuarter({ rep, q, up }) {
       <button className="nextq-toggle" onClick={() => setOpen((o) => !o)}>{open ? "▾" : "▸"} Next quarter outlook — {nq.label}</button>
       {open && (
         <div className="nextq-body">
-          <p className="section-sub">A look ahead at {nq.label}. Revenue from signed deals rolls over automatically (each deal processes 90 days from go-live — this is the slice landing in {nq.label}). Enter what your already-live deals will bring, set a goal, and see where you'd land. Estimate only.</p>
+          <p className="section-sub">A look ahead at {nq.label}. Revenue from signed deals rolls over automatically (each deal processes 90 days from go-live — this is the slice landing in {nq.label}). Enter your already-live revenue, model the deals you expect to close (with go-live dates), set a goal, and see where you'd land. Estimate only.</p>
           <label className="nextq-goal">{nq.label} goal (quota)<span className="dollar"><i>$</i><input inputMode="decimal" value={rep.nextQuota || ""} placeholder="set your target" onChange={(e) => up((r) => (r.nextQuota = e.target.value))} /></span></label>
           <div className="nextq-rows">
             <div className="nextq-row">
@@ -887,6 +900,40 @@ function NextQuarter({ rep, q, up }) {
             <div className="nextq-row">
               <span className="nextq-lbl"><i className="sw good" /> Revenue from live deals <em>you enter — actual profit flowing into {nq.label}</em></span>
               <span className="dollar nextq-in"><i>$</i><input inputMode="decimal" value={rep.nextLiveManual || ""} placeholder="0" onChange={(e) => up((r) => (r.nextLiveManual = e.target.value))} /></span>
+            </div>
+            <div className="nextq-row">
+              <span className="nextq-lbl"><i className="sw scn" /> Modelled {nq.label} deals <em>not signed — projected by go-live date</em></span>
+              <b className="mono" style={{ color: "#3B82C4" }}>{money(plannedTotal)}</b>
+            </div>
+            <div className="nextq-planned">
+              <div className="nextq-planned-head"><span><b>{nq.label} prospects only</b> — deals you expect to go live in {nq.label} (not current-quarter deals).</span><button className="ghost sm" onClick={addND}>+ Add deal</button></div>
+              {plannedList.length === 0 && <div className="nextq-bd-empty">None yet. Add GPV, rate and an expected go-live date — later go-lives land less in the quarter.</div>}
+              {plannedList.map((d) => (
+                <div className="nextq-planned-row" key={d.id}>
+                  <input className="line-name" placeholder="Deal / opp name" value={d.name} onChange={(e) => patchND(d.id, { name: e.target.value })} />
+                  <label className="inline-field">GPV<span className="dollar"><i>$</i><input inputMode="decimal" value={d.gpv} onChange={(e) => patchND(d.id, { gpv: e.target.value })} /></span></label>
+                  <label className="inline-field">Rate<span className="dollar"><input inputMode="decimal" value={d.rate} onChange={(e) => patchND(d.id, { rate: e.target.value })} /><i>%</i></span></label>
+                  <label className="inline-field">Est. go-live<USDateInput value={d.goLive || ""} onChange={(v) => patchND(d.id, { goLive: v })} /></label>
+                  <div className="prospect-added">{inNextQ(d.goLive) ? <><span className="mini-label">lands</span><span className="mono" style={{ color: "#3B82C4", fontWeight: 600 }}>{money(plannedRev(d))}</span></> : <span className="prospect-nextq" style={{ color: "var(--danger)" }}>not in {nq.label}</span>}</div>
+                  <button className="x" onClick={() => delND(d.id)} aria-label="Delete">×</button>
+                </div>
+              ))}
+            </div>
+            <div className="nextq-row">
+              <span className="nextq-lbl"><i className="sw loan" /> Modelled {nq.label} loans <em>loan size you expect to close \u00d7 10.125%</em></span>
+              <b className="mono" style={{ color: "#7C5CBF" }}>{money(plannedLoanTotal)}</b>
+            </div>
+            <div className="nextq-planned">
+              <div className="nextq-planned-head"><span><b>{nq.label} loans only</b> — loan size you expect to close in {nq.label} (13.5% fee, you keep 75%).</span><button className="ghost sm" onClick={addNL}>+ Add loan</button></div>
+              {plannedLoanList.length === 0 && <div className="nextq-bd-empty">None yet. Add the loan size you expect to write — the tool takes 10.125% toward your {nq.label} number.</div>}
+              {plannedLoanList.map((l) => (
+                <div className="nextq-loan-row" key={l.id}>
+                  <input className="line-name" placeholder="Loan / client name" value={l.name} onChange={(e) => patchNL(l.id, { name: e.target.value })} />
+                  <label className="inline-field">Loan size<span className="dollar"><i>$</i><input inputMode="decimal" value={l.loanSize} onChange={(e) => patchNL(l.id, { loanSize: e.target.value })} /></span></label>
+                  <div className="prospect-added"><span className="mini-label">you keep 75%</span><span className="mono" style={{ color: "#7C5CBF", fontWeight: 600 }}>{money(plannedLoanRev(l))}</span></div>
+                  <button className="x" onClick={() => delNL(l.id)} aria-label="Delete">×</button>
+                </div>
+              ))}
             </div>
             <div className="nextq-row total"><span className="nextq-lbl">Total towards {nq.label}</span><b className="mono">{money(total)}</b></div>
           </div>
@@ -1982,5 +2029,11 @@ function Style() {
   .hold-rep{font-weight:600;font-family:'Space Grotesk'}
 
   .loan-togoal{font-size:12.5px;color:var(--ink);background:#F4F0FA;border:1px solid #D9CCF0;border-radius:9px;padding:9px 13px;margin-bottom:12px}
+
+  .nextq-planned{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:2px 0 10px;background:#F7F9FC}
+  .nextq-planned-head{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12.5px;color:var(--muted);margin-bottom:8px}
+  .nextq-planned-row{display:grid;grid-template-columns:1fr auto auto auto auto auto;gap:12px;align-items:end;padding:9px 0;border-top:1px solid var(--line2)}
+
+  .nextq-loan-row{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:end;padding:9px 0;border-top:1px solid var(--line2)}
   `}</style>);
 }
