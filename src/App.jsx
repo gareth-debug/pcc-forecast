@@ -861,9 +861,10 @@ function NextQuarter({ rep, q, up }) {
   const liveManual = num(rep.nextLiveManual);
   const plannedList = rep.nextDeals || [];
   const inNextQ = (gl) => gl && gl >= nq.start && gl <= nq.end;
-  const plannedRev = (d) => inNextQ(d.goLive) ? num(d.gpv) * (num(d.rate) / 100) / 12 * monthsRemaining(d.goLive, nq.start, nq.end) : 0;
+  const effRateND = (d) => num(d.rate) / 100 + (num(d.avgTxn) > 0 ? num(d.fixedFee) / num(d.avgTxn) : 0);
+  const plannedRev = (d) => inNextQ(d.goLive) ? num(d.gpv) * effRateND(d) / 12 * monthsRemaining(d.goLive, nq.start, nq.end) : 0;
   const plannedTotal = plannedList.reduce((s, d) => s + plannedRev(d), 0);
-  const addND = () => up((r) => { r.nextDeals = r.nextDeals || []; r.nextDeals.push({ id: uid(), name: "", gpv: "", rate: "2.2", goLive: nq.start }); });
+  const addND = () => up((r) => { r.nextDeals = r.nextDeals || []; r.nextDeals.push({ id: uid(), name: "", gpv: "", rate: "2.1", fixedFee: "0.15", avgTxn: "", goLive: nq.start }); });
   const patchND = (id, p) => up((r) => Object.assign((r.nextDeals || []).find((x) => x.id === id), p));
   const delND = (id) => up((r) => { r.nextDeals = (r.nextDeals || []).filter((x) => x.id !== id); });
   const plannedLoanList = rep.nextLoans || [];
@@ -909,13 +910,20 @@ function NextQuarter({ rep, q, up }) {
               <div className="nextq-planned-head"><span><b>{nq.label} prospects only</b> — deals you expect to go live in {nq.label} (not current-quarter deals).</span><button className="ghost sm" onClick={addND}>+ Add deal</button></div>
               {plannedList.length === 0 && <div className="nextq-bd-empty">None yet. Add GPV, rate and an expected go-live date — later go-lives land less in the quarter.</div>}
               {plannedList.map((d) => (
-                <div className="nextq-planned-row" key={d.id}>
-                  <input className="line-name" placeholder="Deal / opp name" value={d.name} onChange={(e) => patchND(d.id, { name: e.target.value })} />
-                  <label className="inline-field">GPV<span className="dollar"><i>$</i><input inputMode="decimal" value={d.gpv} onChange={(e) => patchND(d.id, { gpv: e.target.value })} /></span></label>
-                  <label className="inline-field">Rate<span className="dollar"><input inputMode="decimal" value={d.rate} onChange={(e) => patchND(d.id, { rate: e.target.value })} /><i>%</i></span></label>
-                  <label className="inline-field">Est. go-live<USDateInput value={d.goLive || ""} onChange={(v) => patchND(d.id, { goLive: v })} /></label>
-                  <div className="prospect-added">{inNextQ(d.goLive) ? <><span className="mini-label">lands</span><span className="mono" style={{ color: "#3B82C4", fontWeight: 600 }}>{money(plannedRev(d))}</span></> : <span className="prospect-nextq" style={{ color: "var(--danger)" }}>not in {nq.label}</span>}</div>
-                  <button className="x" onClick={() => delND(d.id)} aria-label="Delete">×</button>
+                <div className="nextq-planned-item" key={d.id}>
+                  <div className="nextq-planned-row">
+                    <input className="line-name" placeholder="Deal / opp name" value={d.name} onChange={(e) => patchND(d.id, { name: e.target.value })} />
+                    <label className="inline-field">GPV<span className="dollar"><i>$</i><input inputMode="decimal" value={d.gpv} onChange={(e) => patchND(d.id, { gpv: e.target.value })} /></span></label>
+                    <label className="inline-field">Rate<span className="dollar"><input inputMode="decimal" value={d.rate} onChange={(e) => patchND(d.id, { rate: e.target.value })} /><i>%</i></span></label>
+                    <label className="inline-field">Est. go-live<USDateInput value={d.goLive || ""} onChange={(v) => patchND(d.id, { goLive: v })} /></label>
+                    <div className="prospect-added">{inNextQ(d.goLive) ? <><span className="mini-label">lands</span><span className="mono" style={{ color: "#3B82C4", fontWeight: 600 }}>{money(plannedRev(d))}</span></> : <span className="prospect-nextq" style={{ color: "var(--danger)" }}>not in {nq.label}</span>}</div>
+                    <button className="x" onClick={() => delND(d.id)} aria-label="Delete">×</button>
+                  </div>
+                  <div className="nextq-cents-row">
+                    <label className="inline-field">Fixed fee / txn<span className="dollar"><i>$</i><input inputMode="decimal" value={d.fixedFee !== undefined ? d.fixedFee : ""} placeholder="0.15" onChange={(e) => patchND(d.id, { fixedFee: e.target.value })} /></span></label>
+                    <label className="inline-field">Avg txn size<span className="dollar"><i>$</i><input inputMode="decimal" value={d.avgTxn || ""} placeholder="needed for cents" onChange={(e) => patchND(d.id, { avgTxn: e.target.value })} /></span></label>
+                    <span className="cents-note">{num(d.avgTxn) > 0 ? <>GPV \u00f7 avg = <b>{Math.round(num(d.gpv) / num(d.avgTxn)).toLocaleString()}</b> txns · blended rate <b>{pct(effRateND(d), 3)}</b></> : <>Blended rate <b>{pct(effRateND(d), 3)}</b>{num(d.fixedFee) > 0 ? <span style={{ color: "var(--warn)" }}> — add avg txn to count the cents</span> : ""}</>}</span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -2035,5 +2043,11 @@ function Style() {
   .nextq-planned-row{display:grid;grid-template-columns:1fr auto auto auto auto auto;gap:12px;align-items:end;padding:9px 0;border-top:1px solid var(--line2)}
 
   .nextq-loan-row{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:end;padding:9px 0;border-top:1px solid var(--line2)}
+
+  .nextq-planned-item{border-top:1px solid var(--line2)}
+  .nextq-planned-item .nextq-planned-row{border-top:none}
+  .nextq-cents-row{display:flex;flex-wrap:wrap;gap:14px;align-items:end;padding:0 0 10px 2px}
+  .cents-note{font-size:12px;color:var(--muted);align-self:center}
+  .nextq-addcents{margin:0 0 8px 2px}
   `}</style>);
 }
